@@ -16,9 +16,24 @@ function optional(value: string | undefined): string | undefined {
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
+/**
+ * Тема оформления. `razmetka` — направление A (кобальт, Unbounded), `kaskad` — C «Тёмный премиум»
+ * (беж/шоколад, Literata). Выбор — через `NEXT_PUBLIC_SITE_THEME`; одна сборка обслуживает бренд
+ * целиком, значения токенов живут в `globals.css`.
+ */
+export type SiteTheme = 'razmetka' | 'kaskad';
+
+const THEMES: readonly SiteTheme[] = ['razmetka', 'kaskad'];
+
+function readTheme(value: string | undefined): SiteTheme {
+  const trimmed = value?.trim();
+  return THEMES.includes(trimmed as SiteTheme) ? (trimmed as SiteTheme) : 'razmetka';
+}
+
 export const siteConfig = {
   name: requiredOrFallback(process.env.NEXT_PUBLIC_SITE_NAME, 'Стриж Lab'),
   shortName: requiredOrFallback(process.env.NEXT_PUBLIC_SITE_SHORT_NAME, 'Стриж'),
+  theme: readTheme(process.env.NEXT_PUBLIC_SITE_THEME),
   description: requiredOrFallback(
     process.env.NEXT_PUBLIC_SITE_DESCRIPTION,
     'Салон красоты в Москве: услуги, мастера и онлайн-запись.',
@@ -31,6 +46,8 @@ export const siteConfig = {
   apiUrl: requiredOrFallback(process.env.NEXT_PUBLIC_API_URL, 'http://localhost:3001'),
   /** Телефон салона для публичных страниц. Не задан — ссылку не показываем. */
   phone: optional(process.env.NEXT_PUBLIC_SITE_PHONE),
+  /** Адрес салона для публичных страниц. Не задан — блок не показываем. */
+  address: optional(process.env.NEXT_PUBLIC_SITE_ADDRESS),
 } as const;
 
 export type SiteConfig = typeof siteConfig;
