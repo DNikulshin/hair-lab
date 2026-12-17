@@ -63,8 +63,12 @@ FROM node:26-alpine AS runner
 ENV NODE_ENV=production
 ENV API_HOST=0.0.0.0
 WORKDIR /app
-# `pnpm deploy` уже содержит dist и только production-зависимости.
+# `pnpm deploy` уже содержит dist и только production-зависимости (включая musl-префиксы sharp).
 COPY --from=build /out ./
+# Каталог загруженных файлов (фото мастеров, #315). Создаём его в образе с владельцем `node`
+# ДО монтирования тома: docker копирует права пустого каталога образа в свежий named volume,
+# иначе том принадлежал бы root, а контейнер (USER node) не смог бы писать.
+RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

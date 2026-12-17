@@ -79,9 +79,16 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Стриж Lab}
+      # Загруженные файлы (фото мастеров, #315): каталог тома ниже.
+      UPLOADS_DIR: /app/uploads
+      MASTER_PHOTO_MAX_BYTES: ${MASTER_PHOTO_MAX_BYTES:-5242880}
     depends_on:
       db:
         condition: service_healthy
+    # Загруженные фото мастеров живут в отдельном томе: переживают пересборку/пересоздание
+    # контейнера. Бэкапить вместе с БД (файлы не восстанавливаются из снимка базы).
+    volumes:
+      - uploads-data:/app/uploads
     # Только loopback: снаружи — nginx на хосте (deploy/nginx/hair-lab.conf.example).
     ports:
       - '127.0.0.1:${API_PORT:-3001}:3001'
@@ -108,3 +115,4 @@ services:
 
 volumes:
   db-data:
+  uploads-data:
