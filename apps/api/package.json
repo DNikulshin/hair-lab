@@ -18,7 +18,8 @@
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:seed:kaskad": "tsx --env-file-if-exists=../../.env scripts/seed-kaskad.ts"
+    "db:seed:kaskad": "tsx --env-file-if-exists=../../.env scripts/seed-kaskad.ts",
+    "db:seed:staff": "node scripts/seed-staff.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

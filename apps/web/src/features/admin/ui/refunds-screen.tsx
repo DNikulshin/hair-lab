@@ -280,6 +280,9 @@ export function RefundsScreen({ timeZone }: RefundsScreenProps) {
             <ButtonLink href="/admin" variant="ghost" size="sm">
               К записям дня
             </ButtonLink>
+            <ButtonLink href="/admin/masters" variant="ghost" size="sm">
+              Мастера
+            </ButtonLink>
             <Button
               type="button"
               variant="ghost"
