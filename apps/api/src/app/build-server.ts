@@ -28,7 +28,7 @@ import {
 } from '../features/bookings';
 import { catalogRoutes } from '../features/catalog';
 import { healthRoutes } from '../features/health';
-import { masterPhotosRoutes } from '../features/master-photos';
+import { masterPhotosRoutes, MASTER_PHOTO_STATIC_PREFIX } from '../features/master-photos';
 import { createYookassaClient, paymentsPlugin, type PaymentGateway } from '../features/payments';
 import { staffAuthRoutes } from '../features/staff-auth';
 import { authPlugin, createOriginAllowList } from '../shared/auth';
@@ -152,17 +152,25 @@ export async function buildServer(options: BuildServerOptions = {}) {
   await app.register(multipart, {
     limits: { files: 1, fields: 0, fileSize: env.MASTER_PHOTO_MAX_BYTES },
   });
-  // Раздача загруженных файлов статикой под `/api/media/*`: nginx уже проксирует `/api/`
-  // на api, отдельная локация на хосте не нужна. `immutable` — потому что URL несёт версию
-  // (`?v=<hash>`, #315): при замене фото меняется URL, и старый ответ кэшируется вечно законно.
-  // Каталог создаём до регистрации: `@fastify/static` требует существующий абсолютный `root`,
-  // а на свежем стенде тома ещё нет (и в тестах каталога нет). Относительный `UPLOADS_DIR`
-  // разрешаем от рабочего каталога процесса: локально — от `apps/api`, в контейнере путь абсолютный.
+  // Раздача загруженных файлов статикой: снаружи — `/api/media/*`, внутри API — `/media/*`.
+  //
+  // Почему префикс без `/api`: nginx проксирует `/api/` со слэшем на конце
+  // (`proxy_pass http://hair_lab_api/;`), а это **отрезает** `/api/` от пути. Остальные
+  // маршруты API живут в корне именно поэтому (`/masters`, `/health`, а не `/api/masters`),
+  // и статика обязана следовать тому же правилу — иначе файл есть, а раздача отвечает 404
+  // (так было до правки: том полон, а `GET /api/media/...` — 404). Прод и preprod используют
+  // ту же схему среза, так что добавка `/api` сломала бы все три контура одинаково.
+  //
+  // `immutable` — потому что URL несёт версию (`?v=<hash>`, #315): при замене фото меняется
+  // URL, и старый ответ кэшируется вечно законно. Каталог создаём до регистрации:
+  // `@fastify/static` требует существующий абсолютный `root`, а на свежем стенде тома ещё нет
+  // (и в тестах каталога нет). Относительный `UPLOADS_DIR` разрешаем от рабочего каталога
+  // процесса: локально — от `apps/api`, в контейнере путь абсолютный.
   const uploadsDir = resolve(env.UPLOADS_DIR);
   await mkdir(uploadsDir, { recursive: true });
   await app.register(fastifyStatic, {
     root: uploadsDir,
-    prefix: '/api/media/',
+    prefix: MASTER_PHOTO_STATIC_PREFIX,
     index: false,
     cacheControl: true,
     maxAge: '30d',

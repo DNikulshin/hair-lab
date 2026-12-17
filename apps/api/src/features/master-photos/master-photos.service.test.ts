@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../../shared/db';
 import {
+  ImageTooSmallError,
+  MASTER_PHOTO_STATIC_PREFIX,
   MASTER_PHOTO_SUBDIR,
   MASTER_PHOTO_URL_PREFIX,
   masterPhotoVariantUrl,
@@ -102,6 +104,19 @@ describe('optimizeMasterPhoto', () => {
     );
   });
 
+  it('отклоняет изображение уже минимального варианта и не оставляет файлов', async () => {
+    // Без явного отказа ни один вариант не создался бы (апскейл запрещён), а URL указал бы
+    // на несуществующий файл — сайт показал бы битую картинку при успешном ответе.
+    const tooSmall = await makeImage(MASTER_PHOTO_VARIANT_WIDTHS[0] - 1, 600);
+
+    await expect(optimizeMasterPhoto(dir, MASTER_ID, tooSmall)).rejects.toBeInstanceOf(
+      ImageTooSmallError,
+    );
+    for (const width of MASTER_PHOTO_VARIANT_WIDTHS) {
+      expect(await variantInfo(dir, width)).toBeNull();
+    }
+  });
+
   it('метка версии зависит от содержимого: разные файлы — разный URL', async () => {
     const first = await optimizeMasterPhoto(dir, MASTER_ID, await makeImage(600, 600));
     const second = await optimizeMasterPhoto(dir, MASTER_ID, await makeImage(601, 601));
@@ -152,5 +167,33 @@ describe('masterPhotoVariantUrl', () => {
     expect(masterPhotoVariantUrl('abc', 512, 'deadbeef')).toBe(
       `${MASTER_PHOTO_URL_PREFIX}/abc-512.webp?v=deadbeef`,
     );
+  });
+});
+
+/**
+ * Связь публичного URL и префикса раздачи (issue #315, PR2).
+ *
+ * Регрессия, которую ловит этот блок: статика была зарегистрирована под `/api/media/`,
+ * а nginx отрезает `/api/` от пути (`proxy_pass http://…_api/;`). Файл лежал в томе,
+ * `GET` локально отвечал 200, а снаружи — 404: браузер просил `/api/media/…`, API получал
+ * `/media/…` и не находил маршрут. Проверка сверяет два префикса между собой — если один
+ * изменится без другого, тест упадёт.
+ */
+describe('префиксы раздачи', () => {
+  it('префикс статики — публичный каталог без `/api`', () => {
+    expect(MASTER_PHOTO_URL_PREFIX).toBe('/api/media/masters');
+    // Один сегмент: `@fastify/static` ищет файл относительно `root`, поэтому `masters`
+    // остаётся частью пути (`MASTER_PHOTO_SUBDIR`), а не префиксом раздачи.
+    expect(MASTER_PHOTO_STATIC_PREFIX).toBe('/media/');
+  });
+
+  it('URL варианта после среза `/api` попадает в префикс статики', () => {
+    // Имитация nginx: `proxy_pass http://api/` отрезает `/api` от начала пути.
+    const url = masterPhotoVariantUrl(MASTER_ID, 256, 'deadbeef');
+    const asApiSeesIt = url.replace(/^\/api/, '');
+
+    expect(asApiSeesIt.startsWith(MASTER_PHOTO_STATIC_PREFIX)).toBe(true);
+    // И файл лежит именно в подкаталоге мастера внутри `UPLOADS_DIR`.
+    expect(asApiSeesIt).toBe(`/media/${MASTER_PHOTO_SUBDIR}/${MASTER_ID}-256.webp?v=deadbeef`);
   });
 });

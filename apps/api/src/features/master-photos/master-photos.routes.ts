@@ -1,6 +1,7 @@
 import {
   apiErrorSchema,
   idSchema,
+  MASTER_PHOTO_VARIANT_WIDTHS,
   masterPhotoContentTypeSchema,
   masterPhotoResponseSchema,
   type StaffRole,
@@ -10,7 +11,12 @@ import { z } from 'zod';
 import { makeRequireStaff } from '../../shared/auth';
 import { env } from '../../shared/config/env';
 import { buildError } from '../../shared/http/error-handler';
-import { removeMasterPhoto, saveMasterPhoto, UnsuitableImageError } from './master-photos.service';
+import {
+  ImageTooSmallError,
+  removeMasterPhoto,
+  saveMasterPhoto,
+  UnsuitableImageError,
+} from './master-photos.service';
 
 /**
  * Админка: фото мастеров (issue #315, PR1).
@@ -125,6 +131,19 @@ export const masterPhotosRoutes: FastifyPluginAsyncZod = async (app) => {
           },
         };
       } catch (error) {
+        // Порядок важен: `ImageTooSmallError` — наследник, и его надо поймать первым,
+        // иначе он подменится общим текстом про битое изображение (действия-то разные: тут
+        // надо взять фото шире, там — другой файл).
+        if (error instanceof ImageTooSmallError) {
+          return reply.status(400).send(
+            buildError('validation_error', request.id, [
+              {
+                path: PHOTO_FIELD,
+                message: `изображение слишком узкое: минимум ${MASTER_PHOTO_VARIANT_WIDTHS[0]}px по ширине`,
+              },
+            ]),
+          );
+        }
         if (error instanceof UnsuitableImageError) {
           return reply
             .status(400)
