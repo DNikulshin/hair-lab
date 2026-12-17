@@ -1,5 +1,9 @@
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import {
   serializerCompiler,
   validatorCompiler,
@@ -24,6 +28,7 @@ import {
 } from '../features/bookings';
 import { catalogRoutes } from '../features/catalog';
 import { healthRoutes } from '../features/health';
+import { masterPhotosRoutes } from '../features/master-photos';
 import { createYookassaClient, paymentsPlugin, type PaymentGateway } from '../features/payments';
 import { staffAuthRoutes } from '../features/staff-auth';
 import { authPlugin, createOriginAllowList } from '../shared/auth';
@@ -141,6 +146,30 @@ export async function buildServer(options: BuildServerOptions = {}) {
   // добавленного маршрута молча игнорируется (так было с `POST /bookings`, #106).
   // С `global: false` маршруты без своего `config.rateLimit` не затрагиваются.
   await app.register(rateLimit, { global: false });
+  // Загрузка файлов (фото мастеров, #315): лимит размера — общий на файл, поля не читаем.
+  // `files: 1` и `fields: 0`: маршруты фото принимают ровно один файл и ни одного поля;
+  // всё прочее отклонится на уровне разбора multipart, не доходя до обработчика.
+  await app.register(multipart, {
+    limits: { files: 1, fields: 0, fileSize: env.MASTER_PHOTO_MAX_BYTES },
+  });
+  // Раздача загруженных файлов статикой под `/api/media/*`: nginx уже проксирует `/api/`
+  // на api, отдельная локация на хосте не нужна. `immutable` — потому что URL несёт версию
+  // (`?v=<hash>`, #315): при замене фото меняется URL, и старый ответ кэшируется вечно законно.
+  // Каталог создаём до регистрации: `@fastify/static` требует существующий абсолютный `root`,
+  // а на свежем стенде тома ещё нет (и в тестах каталога нет). Относительный `UPLOADS_DIR`
+  // разрешаем от рабочего каталога процесса: локально — от `apps/api`, в контейнере путь абсолютный.
+  const uploadsDir = resolve(env.UPLOADS_DIR);
+  await mkdir(uploadsDir, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: uploadsDir,
+    prefix: '/api/media/',
+    index: false,
+    cacheControl: true,
+    maxAge: '30d',
+    immutable: true,
+    // Не отдаём скрытые/служебные файлы и не позволяем обход каталога.
+    dotfiles: 'ignore',
+  });
   await app.register(healthRoutes);
   await app.register(catalogRoutes);
   await app.register(bookingRoutes, { payments: bookingPayments });
@@ -160,6 +189,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
   await app.register(adminAppointmentsRoutes);
   // Обзор возвратов: чтение, обе роли админки (#298, матрица #252).
   await app.register(adminRefundsRoutes);
+  // Фото мастеров: загрузка/замена/снятие — только `admin` (#315).
+  await app.register(masterPhotosRoutes);
 
   return app;
 }
