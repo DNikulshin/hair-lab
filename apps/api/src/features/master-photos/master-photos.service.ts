@@ -35,6 +35,25 @@ export const MASTER_PHOTO_SUBDIR = 'masters';
 /** Публичный префикс, по которому раздаются файлы (проксируется nginx на api). */
 export const MASTER_PHOTO_URL_PREFIX = '/api/media/masters';
 
+/**
+ * Префикс раздачи внутри API — публичный каталог (`/media`) без `/api`.
+ *
+ * Две вещи, которые обязан учитывать этот префикс (обе стоили 404 на стенде, #315):
+ *
+ * 1. nginx проксирует `/api/` со слэшем (`proxy_pass http://…_api/;`) и тем самым отрезает
+ *    `/api` от пути — остальные маршруты API живут в корне (`/masters`, `/health`).
+ * 2. `@fastify/static` с непустым `prefix` ищет файл **относительно `root`**, а не внутри
+ *    подкаталога с именем префикса: `prefix: '/media/masters/'` заставил бы искать файл
+ *    в корне `root`, а не в `root/masters`. Поэтому здесь ровно один сегмент — `media`,
+ *    а `masters` остаётся частью пути внутри `UPLOADS_DIR` (`MASTER_PHOTO_SUBDIR`).
+ *
+ * Выводится из `MASTER_PHOTO_URL_PREFIX`, чтобы два префикса не разъехались: это одно
+ * решение о маршрутизации. Связь закреплена тестами (`master-photos.media.test.ts`).
+ */
+export const MASTER_PHOTO_STATIC_PREFIX: string = MASTER_PHOTO_URL_PREFIX.startsWith('/api/')
+  ? `/${MASTER_PHOTO_URL_PREFIX.slice('/api/'.length).split('/')[0]}/`
+  : `/${MASTER_PHOTO_URL_PREFIX.split('/')[1]}/`;
+
 /** Ширина основного варианта (для `<img>` без srcset). Входит в `MASTER_PHOTO_VARIANT_WIDTHS`. */
 const PRIMARY_WIDTH = 1024;
 
@@ -46,6 +65,18 @@ export class UnsuitableImageError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'UnsuitableImageError';
+  }
+}
+
+/**
+ * Изображение декодировалось, но слишком узкое: ни одного варианта не получится.
+ * Отдельно от `UnsuitableImageError`: администратору важен не «битый файл», а «возьмите фото
+ * шире» — это разные действия (перезагрузить тот же файл против выбрать другой).
+ */
+export class ImageTooSmallError extends UnsuitableImageError {
+  constructor(readonly width: number) {
+    super(`изображение слишком узкое: ${width}px`);
+    this.name = 'ImageTooSmallError';
   }
 }
 
@@ -94,6 +125,13 @@ export async function optimizeMasterPhoto(
   }
   if (metadata.width === undefined || metadata.height === undefined) {
     throw new UnsuitableImageError('не удалось прочитать размеры изображения');
+  }
+  // Исходник уже минимального варианта: ни один файл не сохранится (всё ниже — только апскейл,
+  // который запрещён), а `primaryWidthFor` вернул бы URL на несуществующий файл. Лучше явный
+  // отказ с понятным текстом, чем успешный ответ и битая картинка в каталоге.
+  const minWidth = MASTER_PHOTO_VARIANT_WIDTHS[0];
+  if (metadata.width < minWidth) {
+    throw new ImageTooSmallError(metadata.width);
   }
 
   for (const width of MASTER_PHOTO_VARIANT_WIDTHS) {
