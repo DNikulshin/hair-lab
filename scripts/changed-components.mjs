@@ -17,11 +17,23 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 
 /**
+ * Deploy-runners: скрипты, которые хост тянет из `origin/main` **при запуске деплоя**
+ * (`deploy/staging/ssh-deploy.sh` → `git show origin/main:scripts/deploy-staging.sh`, issue #128).
+ * В образы они не копируются, но их правка меняет сам деплой, поэтому её нельзя глушить
+ * «docs-only»-пропуском (`/^scripts\//` в IGNORED): иначе изменение адреса стенда или логики
+ * раскатки не применяется, пока кто-нибудь не тронет `apps/**` (issue #312). Классифицируем
+ * консервативно как «собирать всё»: обоих контуров это касается по-разному, а `any=true`
+ * запускает и job деплоя стенда, и job деплоя прода.
+ */
+const DEPLOY_RUNNERS = [/^scripts\/deploy-[^/]+\.sh$/];
+
+/**
  * Пути, которые не влияют ни на один образ. `deploy/` здесь намеренно (#127): nginx-конфиги,
  * install-документы и `ssh-deploy.sh` в образы не копируются, иначе правка `deploy/**` собирала
  * бы оба образа и перезапускала staging без изменений в коде. Скрипт на хосте обновляет сам себя
  * при следующем деплое (сверка с `origin/main:deploy/staging/ssh-deploy.sh`, issue #141),
  * поэтому пропуск деплоя из-за `any=false` его не «замораживает».
+ * NB: `scripts/deploy-*.sh` — исключение из `scripts/**`, см. DEPLOY_RUNNERS (issue #312).
  */
 const IGNORED = [
   /^docs\//,
@@ -60,6 +72,12 @@ export function classify(files) {
   let web = false;
 
   for (const file of files) {
+    // Deploy-runners проверяем до IGNORED: правка деплой-скрипта должна запускать деплой (#312).
+    if (DEPLOY_RUNNERS.some((pattern) => pattern.test(file))) {
+      api = true;
+      web = true;
+      continue;
+    }
     if (IGNORED.some((pattern) => pattern.test(file))) continue;
     if (SHARED.some((pattern) => pattern.test(file))) {
       api = true;
