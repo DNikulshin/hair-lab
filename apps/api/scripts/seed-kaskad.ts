@@ -18,6 +18,24 @@
  */
 
 import { createPrismaClient } from '../src/shared/db/client';
+import { env } from '../src/shared/config/env';
+// Импорт напрямую из сервиса, а не из `index.ts` фичи: публичный API фичи — маршруты,
+// а сиду нужна внутренняя функция записи. Скрипты вне слоёв (`check-arch` смотрит только `src`).
+import { saveMasterPhoto } from '../src/features/master-photos/master-photos.service';
+import { readFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Корень репозитория: файл лежит в `apps/api/scripts`, то есть тремя уровнями глубже. */
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+/**
+ * Каталог фото для сида. Те же кадры, что в витрине README: отдельной копии не заводим,
+ * иначе два набора разойдутся. Путь переопределяется `SEED_PHOTOS_DIR`.
+ */
+const SEED_PHOTOS_DIR = process.env.SEED_PHOTOS_DIR?.trim()
+  ? resolve(process.env.SEED_PHOTOS_DIR)
+  : join(REPO_ROOT, 'docs/showcase');
 
 type SeedService = {
   name: string;
@@ -144,6 +162,14 @@ type SeedMaster = {
   bio: string;
   /** Категории, которые мастер выполняет. */
   categories: string[];
+  /**
+   * Имя файла фото в `SEED_PHOTOS_DIR` (#315, часть 3), без расширения.
+   *
+   * Файлы — те же кадры, что в витрине README (`docs/showcase/`): заказчику нужен живой
+   * сайт с лицами, а не заглушки. Грузятся через тот же `optimizeMasterPhoto`, что и загрузка
+   * из админки, — иначе набор вариантов и форма URL разошлись бы с реальными (issue #315).
+   */
+  photo: string;
 };
 
 const MASTERS: SeedMaster[] = [
@@ -151,21 +177,25 @@ const MASTERS: SeedMaster[] = [
     fullName: 'Дмитрий Ковалёв',
     bio: 'Барбер, мужские стрижки и укладки, 9 лет практики.',
     categories: ['Стрижки'],
+    photo: 'master-dmitry',
   },
   {
     fullName: 'Артём Соколов',
     bio: 'Мужские стрижки машинкой и модельные, 5 лет практики.',
     categories: ['Стрижки'],
+    photo: 'master-artem',
   },
   {
     fullName: 'Ольга Мартынова',
     bio: 'Колорист, окрашивание и тонирование, 11 лет практики.',
     categories: ['Окрашивание', 'Тонировка', 'Тотал блонд'],
+    photo: 'master-olga',
   },
   {
     fullName: 'Екатерина Лаврова',
     bio: 'Женские и детские стрижки, уход, 7 лет практики.',
     categories: ['Стрижки'],
+    photo: 'master-ekaterina',
   },
 ];
 
@@ -175,6 +205,34 @@ const WORK_START_MINUTE = 10 * 60;
 const WORK_END_MINUTE = 20 * 60;
 
 const dryRun = process.argv.includes('--dry-run');
+
+/**
+ * Кладёт фото мастера в хранилище и записывает ссылку в БД.
+ *
+ * Использует `saveMasterPhoto` — тот же код, что и загрузка из админки: иначе набор ширин,
+ * форма URL и правила (отказ на слишком узком фото) разошлись бы с реальным поведением API.
+ *
+ * Отсутствие файла — ошибка сида, а не «мастер без фото»: молчаливое пропускание оставило бы
+ * витрину без лиц, и это заметили бы только глазами.
+ * @param db клиент Prisma
+ * @param masterId идентификатор мастера
+ * @param photoName имя файла в `SEED_PHOTOS_DIR` без расширения
+ */
+async function seedMasterPhoto(
+  db: ReturnType<typeof createPrismaClient>,
+  masterId: string,
+  photoName: string,
+): Promise<void> {
+  const file = join(SEED_PHOTOS_DIR, `${photoName}.webp`);
+  let data: Buffer;
+  try {
+    data = await readFile(file);
+  } catch {
+    throw new Error(`нет файла фото ${file}: задайте SEED_PHOTOS_DIR или добавьте файл в git`);
+  }
+
+  await saveMasterPhoto(db, env.UPLOADS_DIR, masterId, data);
+}
 
 async function main(): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL?.trim();
@@ -199,7 +257,6 @@ async function main(): Promise<void> {
   }
 
   const db = createPrismaClient(databaseUrl);
-
   try {
     // Каталог обновляем по имени: удалять нельзя — на стенде есть записи клиентов,
     // которые ссылаются на услуги и мастеров (FK appointments).
@@ -256,6 +313,11 @@ async function main(): Promise<void> {
       const saved = existing
         ? await db.master.update({ where: { id: existing.id }, data })
         : await db.master.create({ data: { fullName: master.fullName, ...data } });
+
+      // Фото: `saveMasterPhoto` и нарезает варианты, и записывает ссылку — тот же код,
+      // что и загрузка из админки. Отдельного шага с `photo_url` не нужно, и разойтись
+      // файлы и ссылка не могут.
+      await seedMasterPhoto(db, saved.id, master.photo);
 
       const serviceIds = master.categories.flatMap(
         (category) => serviceIdsByCategory.get(category) ?? [],

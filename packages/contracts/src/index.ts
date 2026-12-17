@@ -14,6 +14,7 @@ export * from './admin/master-photo.contract';
 export * from './auth/auth.contract';
 export * from './booking/booking.contract';
 export * from './catalog/catalog.contract';
+export * from './catalog/master-photo-sources';
 export * from './common/errors';
 export * from './common/ids';
 export * from './common/money';
