@@ -26,3 +26,20 @@ describe('classify: каталог deploy/ не считается кодом (#
     assert.deepEqual(classify(['apps/web/src/app/page.tsx']), { api: false, web: true });
   });
 });
+
+describe('classify: deploy-runners запускают деплой (#312)', () => {
+  test('правка scripts/deploy-staging.sh классифицируется как «собирать всё»', () => {
+    assert.deepEqual(classify(['scripts/deploy-staging.sh']), { api: true, web: true });
+  });
+
+  test('правка scripts/deploy-prod.sh тоже даёт any=true', () => {
+    assert.deepEqual(classify(['scripts/deploy-prod.sh']), { api: true, web: true });
+  });
+
+  test('другие скрипты в scripts/ остаются «docs-only» и деплой не гоняют', () => {
+    assert.deepEqual(classify(['scripts/changed-components.mjs', 'scripts/gh-setup.sh']), {
+      api: false,
+      web: false,
+    });
+  });
+});
