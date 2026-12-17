@@ -1,10 +1,11 @@
-# Staging: `hair-lab.dnikulshin.ru:8443`
+# Staging: `hair-lab.dnikulshin.ru`
 
-Учебный (staging) контур салона: отдельный стек на той же машине, что и разработка, со своей БД,
-своими портами и своим `.env`. Публичный адрес — **`https://hair-lab.dnikulshin.ru:8443`**:
-наружу проброшены **8443 → локальный 443** (внешний 443 не проброшен) и **2222 → локальный 22**
-(только для CD, ключ ограничен принудительной командой, issue #130), TLS — существующий
-wildcard-сертификат `*.dnikulshin.ru` (`/etc/ssl/dnikulshin/{fullchain.pem,key.pem}`).
+Учебный (staging) контур салона: отдельный стек на ноутбуке разработки, со своей БД,
+своими портами и своим `.env`. Публичный адрес — **`https://hair-lab.dnikulshin.ru`** (443, без порта):
+запросы приходят на VPS, где nginx терминирует TLS (wildcard `*.dnikulshin.ru`,
+`/etc/ssl/dnikulshin/{fullchain.pem,key.pem}`) и проксирует их через обратный SSH-туннель
+(127.0.0.1:8080) на ноутбук, где живёт стек. CD идёт по SSH на VPS (порт `STAGING_SSH_PORT`, ключ
+ограничен принудительной командой, issue #130).
 
 Общий контекст развёртывания — `docs/deploy.md` (образы, GHCR, compose, миграции).
 
@@ -24,9 +25,13 @@ wildcard-сертификат `*.dnikulshin.ru` (`/etc/ssl/dnikulshin/{fullchain
 Почему не `/opt`: snap-версия Docker не видит `/opt` — `docker compose` из этого каталога падает
 с `compose file "/var/lib/snapd/void/…" is invalid`. Из `/root` и `/home` работает.
 
-Порт `:8443` во всех адресах (APP_URL, CORS_ORIGINS, NEXT_PUBLIC_*, `return_url` ЮKassa) — это
-**только стенд**: наружу проброшен 8443 → 443 из-за домашнего NAT. В прод-значения он не переносится,
-прод слушает 443 без порта в адресах — это проверяет `pnpm check:prod-urls` в `release.yml`
+Адрес стенда — **443 без порта** (issue #310): запись DNS ведёт на VPS, nginx проксирует трафик на
+ноутбук через тоннель. Порт `:8443` был нужен, пока стенд стоял за домашним NAT с пробросом
+8443 → 443; после переезда доменов на VPS он убран из дефолтов (`scripts/deploy-staging.sh`) и из
+этой документации. Значение попадает в web на сборке (`NEXT_PUBLIC_*`), поэтому после смены адреса
+стенд нужно пересобрать — иначе в бандле останется старый адрес.
+
+Прод слушает 443 и порт в адресах не пишет — это проверяет `pnpm check:prod-urls` в `release.yml`
 (`docs/deploy.md`, «Порты: прод — только 443», issue #142).
 
 Почему не `/root` (как было до #125): CD идёт по SSH под пользователем `deployer`, а у него нет
@@ -47,7 +52,7 @@ wildcard-сертификат `*.dnikulshin.ru` (`/etc/ssl/dnikulshin/{fullchain
 
 Что важно знать:
 
-- **Сборка идёт на хосте, а не в CI**: порт `:8443` вшивается в `NEXT_PUBLIC_*` на сборке web и
+- **Сборка идёт на хосте, а не в CI**: адрес стенда вшивается в `NEXT_PUBLIC_*` на сборке web и
   отличается от прод-значений, поэтому образы staging в GHCR не публикуются.
 - **Docs-only коммиты стенд не трогают**: job `deploy` пропускается по `scripts/changed-components.mjs`.
   Классификация считает дифф от `github.event.before`, поэтому job `changes` чекаутится с
@@ -118,7 +123,7 @@ ssh -i /home/dev/.ssh/hair-lab-staging-cd -p 22 deployer@127.0.0.1 'deploy main'
 | ----------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `Permission denied (publickey,password)`, ключ в файле есть | в `command=` нет кавычек — sshd молча игнорирует строку                   | `command="<путь>"`, см. `install.md` шаг 4.4                                          |
 | То же, файла нет / права шире `600`                         | `authorized_keys` не установлен или `strictmodes` отбрасывает             | `chown deployer`, `chmod 600`, `.ssh` 700, домашний 750                               |
-| `Connection refused` с раннера                              | порт не проброшен: наружу нужны 8443 → 443 и 2222 → 22                    | правило на роутере + `ufw allow 22/tcp` + `STAGING_SSH_PORT=2222`                     |
+| `Connection refused` с раннера                              | порт SSH недоступен с раннера                                             | правило на роутере/фаерволе + `STAGING_SSH_PORT` в переменных репозитория             |
 | Сверка образов падает, в выводе нет `migrations`            | `migrations` в профиле, а `compose config --images` профили не показывает | так и задумано: guard сверяет `api`/`web`, образ миграций проверяется отдельно (#134) |
 | `.deployed-sha` нет                                         | прогон только с `changes` (docs-only) — `deploy` пропущен                 | ожидаемо; правка `apps/**` деплоит                                                    |
 
@@ -134,7 +139,7 @@ sudo -u deployer bash -c 'cd /home/deployer/hair-lab-staging && docker compose -
 ## Режимы и проверенное поведение (2026-11-14)
 
 - `PAYMENTS_MODE=test` с ключами тестового магазина ЮKassa; адрес уведомлений в кабинете магазина —
-  `https://hair-lab.dnikulshin.ru:8443/api/payments/webhooks/yookassa`. Проверено живьём: запись →
+  `https://hair-lab.dnikulshin.ru/api/payments/webhooks/yookassa`. Проверено живьём: запись →
   холд → оплата тестовой картой → реальный вебхук ЮKassa → запись `confirmed`, письмо клиенту.
 - Почта — Gmail SMTP (app password). ⚠ Для прода это не подходит: письма содержат ПДн клиента и
   уходят в Google (трансграничная передача), что расходится с решением «свой ящик на домене» —
@@ -145,9 +150,9 @@ sudo -u deployer bash -c 'cd /home/deployer/hair-lab-staging && docker compose -
 ## Проверки после обновления
 
 ```bash
-curl -sS https://hair-lab.dnikulshin.ru:8443/api/health
-curl -sSI https://hair-lab.dnikulshin.ru:8443/ | head -20      # 200, заголовки безопасности, noindex
-curl -sS https://hair-lab.dnikulshin.ru:8443/api/services | head -c 200
+curl -sS https://hair-lab.dnikulshin.ru/api/health
+curl -sSI https://hair-lab.dnikulshin.ru/ | head -20      # 200, заголовки безопасности, noindex
+curl -sS https://hair-lab.dnikulshin.ru/api/services | head -c 200
 ```
 
 Браузерные сценарии — `docs/qa-web.md` (каталог, запись, оплата, PWA/офлайн).

@@ -12,21 +12,21 @@
 #
 #   ./deploy-staging.sh 8a9c947
 #
-# Почему сборка локальная, а не из GHCR: staging-адрес с портом `:8443` вшивается в web-бандл
-# на этапе сборки и отличается от прод-значений (см. `docs/staging.md`).
+# Почему сборка локальная, а не из GHCR: адрес стенда вшивается в web-бандл на этапе сборки
+# и отличается от прод-значений (см. `docs/staging.md`).
 #
 # Переменные окружения (по умолчанию — значения этого стенда):
 #   STAGING_STACK_DIR    каталог стека (compose-файл и `.env`); по умолчанию — каталог скрипта
 #   STAGING_DEPLOY_DIR   деплой-клон репозитория ($HOME/hair-lab-deploy)
 #   STAGING_PROJECT      имя compose-проекта (hair-lab-staging)
-#   STAGING_PUBLIC_URL   публичный адрес стенда (https://hair-lab.dnikulshin.ru:8443)
+#   STAGING_PUBLIC_URL   публичный адрес стенда (https://hair-lab.dnikulshin.ru)
 #   NEXT_PUBLIC_SITE_*   бренд и город, попадают в web на сборке
 set -euo pipefail
 
 STACK_DIR="${STAGING_STACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 STAGING_DEPLOY_DIR="${STAGING_DEPLOY_DIR:-$HOME/hair-lab-deploy}"
 PROJECT="${STAGING_PROJECT:-hair-lab-staging}"
-PUBLIC_URL="${STAGING_PUBLIC_URL:-https://hair-lab.dnikulshin.ru:8443}"
+PUBLIC_URL="${STAGING_PUBLIC_URL:-https://hair-lab.dnikulshin.ru}"
 REF="${1:-main}"
 COMPOSE=(docker compose -p "$PROJECT" -f "$STACK_DIR/docker-compose.prod.yml")
 
