@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatClock, formatDeployMoment, type DeployEnv } from '@/shared/config/deploy';
 import {
   clampPosition,
+  DEFAULT_BOTTOM_OFFSET,
   DEFAULT_POSITION,
   isDragGesture,
   parseStoredPosition,
@@ -94,7 +95,17 @@ export function DeployBadge({ env, sha, deployedAt }: DeployBadgeProps) {
         return null; // приватный режим и подобное — работаем с позицией по умолчанию
       }
     };
-    setPosition(reclamp(readStored() ?? DEFAULT_POSITION));
+    // Позиция по умолчанию — левый нижний угол: в шапке плашка перекрывала логотип на мобильном
+    // (issue #307). Сохранённая пользователем позиция всегда важнее.
+    const defaultBottomLeft = (): BadgePosition => {
+      const size = badgeRef.current?.getBoundingClientRect() ?? FALLBACK_SIZE;
+      return clampPosition(
+        { x: DEFAULT_POSITION.x, y: window.innerHeight - size.height - DEFAULT_BOTTOM_OFFSET },
+        { width: window.innerWidth, height: window.innerHeight },
+        size,
+      );
+    };
+    setPosition(reclamp(readStored() ?? defaultBottomLeft()));
 
     const onResize = () => setPosition((current) => reclamp(current));
     window.addEventListener('resize', onResize);

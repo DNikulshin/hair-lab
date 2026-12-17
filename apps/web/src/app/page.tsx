@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getMasters, getServices } from '@/features/catalog/api/catalog-api';
-import { formatPrice } from '@/features/catalog/model/format';
-import { DurationBar, maxDuration } from '@/features/catalog/ui/duration-bar';
+import { groupServicesByCategory } from '@/features/catalog/model/group-services';
+import { PriceList } from '@/features/catalog/ui/price-list';
 import { siteConfig } from '@/shared/config/site';
 import { ButtonLink } from '@/shared/ui/button';
 import { Container } from '@/shared/ui/container';
@@ -14,77 +14,63 @@ import { Section } from '@/shared/ui/section';
  */
 export const dynamic = 'force-dynamic';
 
-/** Сколько элементов показываем в превью на главной. */
-const PREVIEW_LIMIT = 4;
-
 /**
- * Главная: дисплейный заголовок салона, линейка-сигнатура, превью услуг и мастеров.
- * Данные те же, что у витрины (общий загрузчик `catalog-api`), логики здесь нет.
+ * Главная: герой, прайс по категориям, мастера, запись и контакты.
+ *
+ * Структура — по макету C «Тёмный премиум» (issue #307): герой с крупным заголовком,
+ * прайс списком (а не карточками), контакты отдельным блоком. Логики здесь нет:
+ * данные приходят из общего загрузчика `catalog-api`, группировка — из `group-services`.
  */
 export default async function HomePage() {
   const [services, masters] = await Promise.all([getServices(), getMasters()]);
-  const servicePreview = services.ok ? services.data.slice(0, PREVIEW_LIMIT) : [];
-  const masterPreview = masters.ok ? masters.data.slice(0, PREVIEW_LIMIT) : [];
-  const longest = maxDuration(services.ok ? services.data : []);
+  const groups = services.ok ? groupServicesByCategory(services.data) : [];
+  const masterList = masters.ok ? masters.data : [];
+  const phoneHref = siteConfig.phone ? `tel:${siteConfig.phone.replace(/[^+\d]/g, '')}` : null;
 
   return (
     <main>
-      <Container className="flex flex-col gap-16 py-12 sm:py-16">
-        <section className="flex flex-col gap-8">
-          <div className="grid items-end gap-6 md:grid-cols-[1.55fr_1fr] md:gap-12">
-            <h1 className="text-[clamp(2.5rem,7vw,4.5rem)] font-extralight leading-[0.95]">
-              {siteConfig.name}
-            </h1>
-            <div className="flex max-w-sm flex-col gap-4 text-sm text-muted md:pb-2">
-              <p>{siteConfig.description}</p>
-              <p>
-                Запись онлайн: свободное окно держим{' '}
-                <span className="font-medium text-ink">15 минут</span>, звонить не нужно.
-              </p>
-            </div>
+      {/* Герой: крупный заголовок, подзаголовок и два действия. */}
+      <section className="border-b border-border bg-surface-raised">
+        <Container className="flex flex-col gap-8 py-16 sm:py-24">
+          <p className="text-xs uppercase tracking-[0.24em] text-accent">
+            {siteConfig.city}
+            {siteConfig.address ? ' · ЖК Каскад Парк' : ''}
+          </p>
+          <h1 className="max-w-4xl font-display text-[clamp(2.25rem,7vw,4.5rem)] font-normal uppercase leading-[1.05] tracking-[0.01em]">
+            {siteConfig.name}
+            <span className="block text-[clamp(1.25rem,3.2vw,2rem)] tracking-[0.06em] text-muted">
+              салон красоты
+            </span>
+          </h1>
+          <p className="max-w-xl text-base text-muted sm:text-lg">{siteConfig.description}</p>
+          <div className="flex flex-wrap gap-3">
+            <ButtonLink href="/book">Записаться онлайн</ButtonLink>
+            {phoneHref ? (
+              <ButtonLink href={phoneHref} variant="ghost">
+                {siteConfig.phone}
+              </ButtonLink>
+            ) : null}
           </div>
-          {/* Сигнатура системы: единственная акцентная линия на экране. */}
-          <div aria-hidden="true" className="h-[5px] w-full bg-accent [transform:skewY(-1.1deg)]" />
-        </section>
+        </Container>
+      </section>
 
+      <Container className="flex flex-col gap-16 py-14 sm:py-20">
         <Section
-          id="home-services"
-          title="Услуги и длительность"
-          description={`Прайс ${siteConfig.name}: цена и время указаны для каждой услуги.`}
+          id="home-price"
+          title="Услуги и цены"
+          description={`Прайс ${siteConfig.name}: стрижки, окрашивание, тонирование и тотал блонд.`}
           action={
             <Link href="/services" className="text-sm text-muted underline hover:text-ink">
-              Все услуги и цены
+              Все услуги
             </Link>
           }
         >
           {!services.ok ? (
             <p className="text-sm text-muted">Услуги и цены временно недоступны.</p>
-          ) : servicePreview.length === 0 ? (
+          ) : groups.length === 0 ? (
             <p className="text-sm text-muted">Прайс обновляется — загляните чуть позже.</p>
           ) : (
-            <ul className="flex flex-col">
-              {servicePreview.map((service) => (
-                <li
-                  key={service.id}
-                  className="flex flex-col gap-1.5 border-t border-border py-4 last:border-b sm:flex-row sm:items-center sm:gap-6"
-                >
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-base font-medium">{service.name}</span>
-                    {service.description ? (
-                      <span className="text-sm text-muted">{service.description}</span>
-                    ) : null}
-                  </div>
-                  {/* На узком экране шкала и цена уходят на свою строку: иначе название
-                      сжимается до нескольких символов в строке. */}
-                  <div className="flex items-center justify-between gap-4 sm:justify-end sm:gap-6">
-                    <DurationBar minutes={service.durationMin} maxMinutes={longest} />
-                    <span className="font-display text-lg font-light sm:w-24 sm:text-right">
-                      {formatPrice(service.price.amountMinor)}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <PriceList groups={groups} />
           )}
         </Section>
 
@@ -99,13 +85,13 @@ export default async function HomePage() {
         >
           {!masters.ok ? (
             <p className="text-sm text-muted">Список мастеров временно недоступен.</p>
-          ) : masterPreview.length === 0 ? (
+          ) : masterList.length === 0 ? (
             <p className="text-sm text-muted">
               Состав мастеров обновляется — загляните чуть позже.
             </p>
           ) : (
             <ul className="flex flex-wrap gap-3">
-              {masterPreview.map((master) => (
+              {masterList.map((master) => (
                 <li
                   key={master.id}
                   className="flex items-center gap-3 rounded-card border border-border px-4 py-2.5"
@@ -120,25 +106,56 @@ export default async function HomePage() {
                       .map((part) => part.charAt(0).toUpperCase())
                       .join('')}
                   </span>
-                  <div className="flex flex-col">
+                  <span className="flex flex-col">
                     <span className="text-sm">{master.fullName}</span>
                     {master.bio ? <span className="text-xs text-muted">{master.bio}</span> : null}
-                  </div>
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </Section>
 
+        {/* Запись: акцентная полоса с телефоном как альтернативой онлайн-записи. */}
         <section className="flex flex-wrap items-center justify-between gap-6 border-t border-ink pt-8">
           <div className="flex flex-col gap-1.5">
-            <h2 className="text-xl font-light">Записаться на визит</h2>
+            <h2 className="font-display text-2xl font-normal">Записаться на визит</h2>
             <p className="max-w-md text-sm text-muted">
               Выберите услугу, мастера и свободное время — подтверждение придёт на почту.
             </p>
           </div>
-          <ButtonLink href="/services">Выбрать услугу</ButtonLink>
+          <div className="flex flex-wrap gap-3">
+            <ButtonLink href="/book">Выбрать услугу</ButtonLink>
+            {phoneHref ? (
+              <ButtonLink href={phoneHref} variant="ghost">
+                Позвонить
+              </ButtonLink>
+            ) : null}
+          </div>
         </section>
+
+        {siteConfig.address || siteConfig.phone ? (
+          <Section id="home-contacts" title="Контакты">
+            <dl className="grid gap-6 sm:grid-cols-2">
+              {siteConfig.phone && phoneHref ? (
+                <div className="flex flex-col gap-1">
+                  <dt className="text-xs uppercase tracking-[0.16em] text-muted">Телефон</dt>
+                  <dd>
+                    <a href={phoneHref} className="font-display text-xl hover:text-accent">
+                      {siteConfig.phone}
+                    </a>
+                  </dd>
+                </div>
+              ) : null}
+              {siteConfig.address ? (
+                <div className="flex flex-col gap-1">
+                  <dt className="text-xs uppercase tracking-[0.16em] text-muted">Адрес</dt>
+                  <dd className="font-display text-xl">{siteConfig.address}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </Section>
+        ) : null}
       </Container>
     </main>
   );

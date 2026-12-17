@@ -10,9 +10,13 @@ import { siteConfig } from '@/shared/config/site';
  * поэтому манифест меняется вместе с сайтом, без правки кода.
  */
 
-/** Фон и тема — светлая поверхность из дизайн-токенов (`--surface`, `globals.css`). */
-export const PWA_BACKGROUND_COLOR = '#faf8f5';
-export const PWA_THEME_COLOR = '#faf8f5';
+/**
+ * Фон и тема манифеста — поверхность активной темы (`--surface`, `globals.css`).
+ * Для тёмной темы «Каскад» значения тёмные: иначе при запуске с домашнего экрана
+ * мелькала бы белая вспышка перед тёмным сайтом (issue #307).
+ */
+export const PWA_BACKGROUND_COLOR = siteConfig.theme === 'kaskad' ? '#17110c' : '#faf8f5';
+export const PWA_THEME_COLOR = PWA_BACKGROUND_COLOR;
 
 /** Доли источника: `base` — нормализованный префикс (`''` в проде, `/p` за dev-прокси). */
 export function buildManifest(base: string): MetadataRoute.Manifest {

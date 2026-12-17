@@ -42,11 +42,18 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Значения совпадают с `--surface` системы «Разметка» (docs/design/README.md).
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#efede6' },
-    { media: '(prefers-color-scheme: dark)', color: '#131518' },
-  ],
+  // Цвет статус-бара на телефоне следует активной теме, а не хардкоду «Разметки»:
+  // значения совпадают с `--surface` соответствующего набора в `globals.css`.
+  themeColor:
+    siteConfig.theme === 'kaskad'
+      ? [
+          { media: '(prefers-color-scheme: light)', color: '#17110c' },
+          { media: '(prefers-color-scheme: dark)', color: '#17110c' },
+        ]
+      : [
+          { media: '(prefers-color-scheme: light)', color: '#efede6' },
+          { media: '(prefers-color-scheme: dark)', color: '#131518' },
+        ],
 };
 
 const navigation = [
@@ -62,7 +69,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   const deployInfo = readDeployInfo();
 
   return (
-    <html lang="ru">
+    <html lang="ru" data-theme={siteConfig.theme === 'kaskad' ? 'kaskad' : undefined}>
       <body>
         <SwRegister />
         {deployInfo ? (

@@ -6,7 +6,7 @@ export default [
   {
     // CLI-скрипты репозитория: их единственный вывод — прогресс и ошибки для человека.
     // Правило `no-console` из базового набора здесь не применимо (issue #52).
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'apps/*/scripts/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
 ];
