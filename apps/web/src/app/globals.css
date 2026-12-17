@@ -301,3 +301,83 @@
     }
   }
 }
+
+/*
+ * 3D-карусель героя (первый экран «Каскада»).
+ *
+ * Чистый CSS без библиотек: кадры расставлены по кольцу через `rotateY` + `translateZ`,
+ * кольцо медленно вращается. Логики и клиентского JS нет — это витрина, а не слайдер.
+ *
+ * Сцена задаёт перспективу (`perspective`) и глубину: чем меньше `--carousel-radius`,
+ * тем плотнее кольцо. Значения — под квадратные кадры 800×800.
+ */
+.hero-carousel {
+  --carousel-radius: 9rem;
+  --carousel-frame: 7.5rem;
+
+  position: relative;
+  /* Высота фиксирована: кольцо в 3D не участвует в расчёте потока, без этого секция «схлопнется». */
+  height: calc(var(--carousel-frame) * 2.6);
+  perspective: 1000px;
+  perspective-origin: 50% 45%;
+  /* Кадры на дальней стороне кольца не должны вылезать за экран на узком мобайле. */
+  overflow: hidden;
+}
+
+/* Кадры несут собственную тень — сцена не нуждается в отдельной подложке. */
+
+.hero-carousel__ring {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--carousel-frame);
+  height: var(--carousel-frame);
+  transform-style: preserve-3d;
+  /* Наклон кольца вниз: классический coverflow-ракурс, видно больше кадров сразу. */
+  rotate: x 8deg;
+  animation: hero-carousel-spin 42s linear infinite;
+}
+
+.hero-carousel__frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  /* Кадр не «протыкает» соседей и не отражается задом наперёд на дальней стороне кольца. */
+  backface-visibility: hidden;
+  box-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.65);
+}
+
+.hero-carousel__frame img {
+  display: block;
+}
+
+@keyframes hero-carousel-spin {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(-360deg);
+  }
+}
+
+/* На широком экране кольцо крупнее и глубже: места больше, кадр можно увеличить. */
+@media (min-width: 768px) {
+  .hero-carousel {
+    --carousel-radius: 17rem;
+    --carousel-frame: 13rem;
+    perspective: 1200px;
+  }
+}
+
+/*
+ * Reduced-motion: кольцо замирает. Кадры остаются расставленными по кольцу — виден
+ * статичный 3D-коллаж, без вращения.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .hero-carousel__ring {
+    animation: none;
+  }
+}
