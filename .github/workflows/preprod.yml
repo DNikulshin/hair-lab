@@ -29,7 +29,7 @@ env:
   STAGING_HOST: ${{ vars.STAGING_HOST }}
   STAGING_PORT: ${{ vars.STAGING_SSH_PORT || '22' }}
   # Адрес preprod вшивается в web на сборке (как на проде с его доменом).
-  SITE_URL: ${{ vars.PREPROD_SITE_URL || 'https://preprod.dnikulshin.ru:8443' }}
+  SITE_URL: ${{ vars.PREPROD_SITE_URL || 'https://preprod.dnikulshin.ru' }}
 
 jobs:
   images:
