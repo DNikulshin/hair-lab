@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { getMasters, getServices } from '@/features/catalog/api/catalog-api';
 import { groupServicesByCategory } from '@/features/catalog/model/group-services';
 import { PriceList } from '@/features/catalog/ui/price-list';
+import { HeroCarousel } from '@/features/home/ui/hero-carousel';
+import { WorksGallery } from '@/features/home/ui/works-gallery';
 import { siteConfig } from '@/shared/config/site';
 import { ButtonLink } from '@/shared/ui/button';
 import { Container } from '@/shared/ui/container';
@@ -20,6 +22,10 @@ export const dynamic = 'force-dynamic';
  * Структура — по макету C «Тёмный премиум» (issue #307): герой с крупным заголовком,
  * прайс списком (а не карточками), контакты отдельным блоком. Логики здесь нет:
  * данные приходят из общего загрузчика `catalog-api`, группировка — из `group-services`.
+ *
+ * Первый экран и галерея «Наши работы» несут изображения (ТЗ-1): 3D-карусель `HeroCarousel`
+ * и сетка `WorksGallery`. Кадры статичны и живут в `public/works/`, поэтому показываются
+ * независимо от доступности API.
  */
 export default async function HomePage() {
   const [services, masters] = await Promise.all([getServices(), getMasters()]);
@@ -29,28 +35,31 @@ export default async function HomePage() {
 
   return (
     <main>
-      {/* Герой: крупный заголовок, подзаголовок и два действия. */}
+      {/* Герой: крупный заголовок и действия слева, 3D-карусель кадров справа. */}
       <section className="border-b border-border bg-surface-raised">
-        <Container className="flex flex-col gap-8 py-16 sm:py-24">
-          <p className="text-xs uppercase tracking-[0.24em] text-accent">
-            {siteConfig.city}
-            {siteConfig.address ? ' · ЖК Каскад Парк' : ''}
-          </p>
-          <h1 className="max-w-4xl font-display text-[clamp(2.25rem,7vw,4.5rem)] font-normal uppercase leading-[1.05] tracking-[0.01em]">
-            {siteConfig.name}
-            <span className="block text-[clamp(1.25rem,3.2vw,2rem)] tracking-[0.06em] text-muted">
-              салон красоты
-            </span>
-          </h1>
-          <p className="max-w-xl text-base text-muted sm:text-lg">{siteConfig.description}</p>
-          <div className="flex flex-wrap gap-3">
-            <ButtonLink href="/book">Записаться онлайн</ButtonLink>
-            {phoneHref ? (
-              <ButtonLink href={phoneHref} variant="ghost">
-                {siteConfig.phone}
-              </ButtonLink>
-            ) : null}
+        <Container className="grid items-center gap-12 py-16 sm:py-24 lg:grid-cols-[1fr_minmax(0,32rem)]">
+          <div className="flex flex-col gap-8">
+            <p className="text-xs uppercase tracking-[0.24em] text-accent">
+              {siteConfig.city}
+              {siteConfig.address ? ' · ЖК Каскад Парк' : ''}
+            </p>
+            <h1 className="max-w-4xl font-display text-[clamp(2.25rem,7vw,4.5rem)] font-normal uppercase leading-[1.05] tracking-[0.01em]">
+              {siteConfig.name}
+              <span className="block text-[clamp(1.25rem,3.2vw,2rem)] tracking-[0.06em] text-muted">
+                салон красоты
+              </span>
+            </h1>
+            <p className="max-w-xl text-base text-muted sm:text-lg">{siteConfig.description}</p>
+            <div className="flex flex-wrap gap-3">
+              <ButtonLink href="/book">Записаться онлайн</ButtonLink>
+              {phoneHref ? (
+                <ButtonLink href={phoneHref} variant="ghost">
+                  {siteConfig.phone}
+                </ButtonLink>
+              ) : null}
+            </div>
           </div>
+          <HeroCarousel />
         </Container>
       </section>
 
@@ -114,6 +123,14 @@ export default async function HomePage() {
               ))}
             </ul>
           )}
+        </Section>
+
+        <Section
+          id="home-works"
+          title="Наши работы"
+          description={`Стрижки, окрашивание и уход — как это выглядит в салоне ${siteConfig.name}.`}
+        >
+          <WorksGallery />
         </Section>
 
         {/* Запись: акцентная полоса с телефоном как альтернативой онлайн-записи. */}
