@@ -2,12 +2,16 @@ import {
   adminAppointmentResponseSchema,
   adminAppointmentsResponseSchema,
   adminRefundsResponseSchema,
+  masterPhotoResponseSchema,
+  mastersResponseSchema,
   okResponseSchema,
   staffAuthResponseSchema,
   type AdminAppointment,
   type AdminAppointmentsResponse,
   type AdminRefundsResponse,
   type AdminRefundsScope,
+  type Master,
+  type MasterPhotoResponse,
   type StaffAccount,
   type StaffLoginRequest,
 } from '@hair-lab/contracts';
@@ -24,8 +28,8 @@ import { withBasePath } from '@/shared/config/api';
  * Ответы валидируются контрактом (`safeParse`): невалидный payload — «сервис недоступен»,
  * а не пустой список. Пустой день и сбой выглядят по-разному — путать их нельзя.
  *
- * ПДн: тело запроса (почта, пароль, причина отмены) и тело ответа никогда не логируются;
- * `no-store` ставит и прокси, и сам запрос.
+ * ПДн: тело запроса (почта, пароль, причина отмены, содержимое фото) и тело ответа никогда
+ * не логируются; `no-store` ставит и прокси, и сам запрос.
  */
 
 /** Причина неуспеха: HTTP-ответ API (тело уже разобрано) или отсутствие связи. */
@@ -159,4 +163,58 @@ export async function runAdminAction(
   const parsed = adminAppointmentResponseSchema.safeParse(result.data);
   if (!parsed.success) return { ok: false, failure: { kind: 'network' } };
   return { ok: true, data: parsed.data.booking };
+}
+
+/**
+ * Список мастеров для админки: `GET /api/masters` (публичный каталог).
+ *
+ * Отдельного админского списка нет: публичного достаточно — мастера, их `photoUrl` и услуги.
+ * Экран показывает фото и позволяет его загрузить.
+ */
+export async function fetchAdminMasters(): Promise<AdminResult<Master[]>> {
+  const result = await send('/api/masters', {});
+  if (!result.ok) return result;
+
+  const parsed = mastersResponseSchema.safeParse(result.data);
+  if (!parsed.success) return { ok: false, failure: { kind: 'network' } };
+  return { ok: true, data: parsed.data.items };
+}
+
+/**
+ * Загрузка или замена фото мастера.
+ *
+ * Тело — `FormData` с полем `photo`: браузер сам проставляет `Content-Type: multipart/form-data`
+ * с boundary, поэтому заголовок здесь не задаётся (иначе boundary потеряется). Размер и тип
+ * проверяет API; здесь только передаём файл как есть.
+ */
+export async function uploadMasterPhoto(
+  id: string,
+  file: File,
+): Promise<AdminResult<MasterPhotoResponse['master']>> {
+  const body = new FormData();
+  body.append('photo', file);
+
+  const result = await send(`/api/admin/masters/${encodeURIComponent(id)}/photo`, {
+    method: 'POST',
+    body,
+  });
+  if (!result.ok) return result;
+
+  const parsed = masterPhotoResponseSchema.safeParse(result.data);
+  if (!parsed.success) return { ok: false, failure: { kind: 'network' } };
+  return { ok: true, data: parsed.data.master };
+}
+
+/** Снятие фото мастера. Идемпотентно: повторный вызов тоже успешен. */
+export async function deleteMasterPhoto(
+  id: string,
+): Promise<AdminResult<MasterPhotoResponse['master']>> {
+  const result = await send(`/api/admin/masters/${encodeURIComponent(id)}/photo`, {
+    method: 'DELETE',
+  });
+  if (!result.ok) return result;
+
+  const parsed = masterPhotoResponseSchema.safeParse(result.data);
+  if (!parsed.success) return { ok: false, failure: { kind: 'network' } };
+  return { ok: true, data: parsed.data.master };
 }

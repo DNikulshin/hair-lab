@@ -56,6 +56,9 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --filter @hair-lab/api --filter @hair-lab/contracts
 COPY apps/api/prisma.config.ts apps/api/
 COPY apps/api/prisma apps/api/prisma
+# Сид администратора из `ADMIN_STAFF_*` (стенды): `pg` и argon2 уже стоят, доступ к БД есть.
+# Едет вместе с миграциями, чтобы запускаться тем же sha и до старта api (issue #315, PR2).
+COPY apps/api/scripts/seed-staff.mjs apps/api/scripts/
 USER node
 CMD ["pnpm", "--filter", "@hair-lab/api", "db:migrate:deploy"]
 

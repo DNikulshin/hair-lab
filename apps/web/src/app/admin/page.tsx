@@ -4,6 +4,7 @@ import { siteConfig } from '@/shared/config/site';
 import { ButtonLink } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
 import { Container } from '@/shared/ui/container';
+import { DemoCredentialsHint } from '@/shared/ui/demo-credentials-hint';
 
 /**
  * Админка салона: вход сотрудника, записи на день и действия над ними.
@@ -42,7 +43,11 @@ export default function AdminPage() {
             <ButtonLink href="/admin/refunds" variant="ghost" size="sm">
               Возвраты
             </ButtonLink>
+            <ButtonLink href="/admin/masters" variant="ghost" size="sm">
+              Мастера
+            </ButtonLink>
           </div>
+          <DemoCredentialsHint />
           <AdminScreen timeZone={siteConfig.timeZone} />
         </Card>
       </Container>

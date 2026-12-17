@@ -47,6 +47,10 @@ services:
     restart: 'no'
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-hair_lab}?schema=public
+      # Администратор из окружения (стенды): сид создаёт/обновляет учётку при деплое.
+      # Обе пустые — сид ничего не делает (прод: админ заводится вручную через `create:staff`).
+      ADMIN_STAFF_EMAIL: ${ADMIN_STAFF_EMAIL:-}
+      ADMIN_STAFF_PASSWORD: ${ADMIN_STAFF_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy
@@ -107,6 +111,11 @@ services:
       DEPLOY_ENV: ${DEPLOY_ENV:-}
       DEPLOY_SHA: ${DEPLOY_SHA:-}
       DEPLOY_AT: ${DEPLOY_AT:-}
+      # Демо-доступ в админку для показа заказчику (issue #315, PR2). Подсказка с этими
+      # кредами рендерится только при `DEPLOY_ENV` стенда (`staging`|`preprod`); значения
+      # живут в `.env` стенда и не дублируют `ADMIN_STAFF_*` (та пара — только для сида).
+      DEMO_STAFF_EMAIL: ${DEMO_STAFF_EMAIL:-}
+      DEMO_STAFF_PASSWORD: ${DEMO_STAFF_PASSWORD:-}
     depends_on:
       api:
         condition: service_healthy

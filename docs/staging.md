@@ -46,7 +46,7 @@
 
 Стенд обновляется автоматически: merge в `main` → workflow **Staging** (`.github/workflows/staging.yml`)
 → `scripts/deploy-staging.sh` на хосте (его берёт из `origin/main` принудительная команда) →
-сборка образов из деплой-клона → миграции → `up -d`
+сборка образов из деплой-клона → миграции → сид администратора из `.env` → `up -d`
 → healthcheck `/api/health` и `/`. Прогон виден в Actions (окружение `staging`), повтор и откат —
 кнопкой _Run workflow_.
 
@@ -135,6 +135,35 @@ ssh -i /home/dev/.ssh/hair-lab-staging-cd -p 22 deployer@127.0.0.1 'deploy main'
 ```bash
 sudo -u deployer bash -c 'cd /home/deployer/hair-lab-staging && docker compose -p hair-lab-staging -f docker-compose.prod.yml exec -T db psql -U hair_lab -d hair_lab' < scripts/seed-staging.sql
 ```
+
+## Администратор и демо-доступ
+
+Учётная запись администратора на стенде заводится из `.env` стека — руками её создавать не надо.
+Сид идемпотентен и запускается деплоем после миграций (шаг «сид администратора»
+в `scripts/deploy-staging.sh`): при первом деплое создаёт запись, дальше обновляет пароль и роль.
+
+Пары переменных две, и они не пересекаются:
+
+| Переменные                                   | Кто читает                   | Зачем                                         |
+| -------------------------------------------- | ---------------------------- | --------------------------------------------- |
+| `ADMIN_STAFF_EMAIL` / `ADMIN_STAFF_PASSWORD` | сид (контейнер `migrations`) | создаёт/обновляет учётку `admin` в БД         |
+| `DEMO_STAFF_EMAIL` / `DEMO_STAFF_PASSWORD`   | `web` (плашка на `/admin`)   | показывает креды проверяющим над формой входа |
+
+Почему две пары, а не одна: пароль сида попадает в контейнер `migrations`, а демонстрационный —
+в разметку страницы и в бандл `web`. Держать боевой пароль там, где он печатается в HTML, нельзя;
+совпадение значений на стенде достигается тем, что в `.env` пишут одну и ту же пару.
+
+Обе переменные `DEMO_*` обязательны, и плашка появляется только при `DEPLOY_ENV` стенда
+(`staging`|`preprod`). На проде `DEMO_*` не заданы — подсказки нет, тот же образ ничего не рисует.
+Ручной запуск сида:
+
+```bash
+sudo -u deployer bash -c 'cd /home/deployer/hair-lab-staging && docker compose -p hair-lab-staging -f docker-compose.prod.yml run --rm -T migrations pnpm --filter @hair-lab/api db:seed:staff'
+```
+
+Локально – тот же скрипт: `ADMIN_STAFF_EMAIL=… ADMIN_STAFF_PASSWORD=… DATABASE_URL=… pnpm seed:staff`.
+Без обеих переменных он ничего не делает и выходит с кодом 0 — так вызов безопасно живёт в деплое
+и на проде, где администратор заводится вручную (`pnpm create:staff`).
 
 ## Режимы и проверенное поведение (2026-11-14)
 

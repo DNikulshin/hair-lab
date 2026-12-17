@@ -166,7 +166,7 @@ function statusCodeOf(status: number): ApiErrorCode {
  * @param path путь API без базового адреса, например `/slots?date=2030-03-04…`.
  * @param init параметры `fetch`; тело запроса не логируется.
  * @param incomingRequest входящий запрос Route Handler: из него пересылаются `cookie`,
- * `origin`, `referer` и адрес клиента для лимитов API.
+ * `origin`, `referer`, `content-type` (для multipart нужен `boundary`) и адрес клиента для лимитов API.
  */
 export async function proxyToApi(
   path: string,
@@ -178,6 +178,13 @@ export async function proxyToApi(
   for (const name of ['cookie', 'origin', 'referer'] as const) {
     const value = incomingRequest?.headers.get(name);
     if (value !== null && value !== undefined) headers.set(name, value);
+  }
+  // Тип тела пересылаем, если он не задан явно. Для `multipart/form-data` это обязательно:
+  // `content-type` несёт `boundary`, без него API не разберёт части и ответит 400. У JSON-
+  // запросов вызывающий ставит заголовок сам, поэтому приоритет у `init.headers`.
+  if (!headers.has('content-type')) {
+    const contentType = incomingRequest?.headers.get('content-type');
+    if (contentType !== null && contentType !== undefined) headers.set('content-type', contentType);
   }
   const clientAddress = clientAddressOf(incomingRequest);
   if (clientAddress !== undefined) headers.set('x-forwarded-for', clientAddress);

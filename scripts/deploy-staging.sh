@@ -136,6 +136,14 @@ set_env_var "$STACK_DIR/.env" DEPLOY_AT "$DEPLOYED_AT"
 
 log "миграции"
 "${COMPOSE[@]}" run --rm -T migrations
+
+# Администратор из `.env` стека (issue #315, PR2): `pnpm db:seed:staff` идемпотентен — создаёт
+# учётку при первом деплое, дальше только обновляет пароль. Без `ADMIN_STAFF_*` в `.env`
+# шаг ничего не делает, поэтому его можно оставлять в общем деплое.
+log "сид администратора"
+"${COMPOSE[@]}" run --rm -T migrations \
+  pnpm --filter @hair-lab/api db:seed:staff
+
 log "перезапуск контейнеров"
 "${COMPOSE[@]}" up -d --remove-orphans
 docker image prune -f >/dev/null

@@ -3,6 +3,7 @@ import { RefundsScreen } from '@/features/admin';
 import { siteConfig } from '@/shared/config/site';
 import { Card } from '@/shared/ui/card';
 import { Container } from '@/shared/ui/container';
+import { DemoCredentialsHint } from '@/shared/ui/demo-credentials-hint';
 
 /**
  * Админка салона: обзор возвратов.
@@ -35,6 +36,7 @@ export default function AdminRefundsPage() {
               сервер по дате платежа.
             </p>
           </div>
+          <DemoCredentialsHint />
           <RefundsScreen timeZone={siteConfig.timeZone} />
         </Card>
       </Container>
