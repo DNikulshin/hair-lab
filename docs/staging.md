@@ -161,7 +161,22 @@ sudo -u deployer bash -c 'cd /home/deployer/hair-lab-staging && docker compose -
 sudo -u deployer bash -c 'cd /home/deployer/hair-lab-staging && docker compose -p hair-lab-staging -f docker-compose.prod.yml run --rm -T migrations pnpm --filter @hair-lab/api db:seed:staff'
 ```
 
-Локально – тот же скрипт: `ADMIN_STAFF_EMAIL=… ADMIN_STAFF_PASSWORD=… DATABASE_URL=… pnpm seed:staff`.
+### Разовая настройка одной командой
+
+`scripts/setup-demo-admin.sh` делает всё сразу: вписывает обе пары в `.env` (идемпотентно),
+подтягивает compose и сид из ветки с PR, собирает образы, прогоняет миграции и сид, поднимает
+контейнеры и проверяет учётку в БД.
+
+```bash
+sudo bash scripts/setup-demo-admin.sh --dry-run   # показать план
+sudo bash scripts/setup-demo-admin.sh             # выполнить
+```
+
+Значения переопределяются переменными окружения: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `REF`
+(ветка с PR), `STACK_DIR`, `DEPLOY_DIR`. Почта и пароль проверяются теми же правилами,
+что в контрактах (пароль ≥ 10 символов), — иначе сид откажет уже после записи в `.env`.
+
+Локально – тот же скрипт сида: `ADMIN_STAFF_EMAIL=… ADMIN_STAFF_PASSWORD=… DATABASE_URL=… pnpm seed:staff`.
 Без обеих переменных он ничего не делает и выходит с кодом 0 — так вызов безопасно живёт в деплое
 и на проде, где администратор заводится вручную (`pnpm create:staff`).
 
