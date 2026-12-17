@@ -1,4 +1,4 @@
-import type { Master } from '@hair-lab/contracts';
+import { masterPhotoSources, MASTER_PHOTO_SIZES, type Master } from '@hair-lab/contracts';
 import { Card } from '@/shared/ui/card';
 import { formatPrice } from '../model/format';
 
@@ -17,28 +17,43 @@ type MasterCardProps = {
 };
 
 /**
- * Карточка мастера: имя, описание и услуги с ценами.
- * Фото — обычный `<img>`: домены для `next/image` появятся вместе с загрузкой фото (follow-up).
+ * Карточка мастера: фото, имя, описание и услуги с ценами.
+ *
+ * Фото отдаётся через `srcset` (#315, часть 3): API нарезает из загруженного файла несколько
+ * ширин, и браузер берёт подходящую экрану. `sizes` обязателен вместе с `srcset`: без него
+ * браузер считает картинку во всю ширину вьюпорта и всегда выбирает самый широкий вариант.
+ *
+ * Набор ширин обрезается по размеру сохранённого файла (`masterPhotoSources`): если исходник
+ * был меньше 1024, варианта 1024 на диске нет, и ссылка на него дала бы 404.
+ *
+ * Обычный `<img>`, а не `next/image`: файл приходит от своего API тем же доменом, а оптимизация
+ * уже сделана при загрузке — `next/image` здесь только добавил бы проксирование через `/_next/image`.
  */
 export function MasterCard({ master }: MasterCardProps) {
+  const photo = masterPhotoSources(master.photoUrl);
+
   return (
     <Card className="gap-4">
       <div className="flex items-center gap-4">
-        {master.photoUrl ? (
-          <img
-            src={master.photoUrl}
-            alt={`Фото: ${master.fullName}`}
-            width={56}
-            height={56}
-            className="size-14 shrink-0 rounded-full border border-border object-cover"
-          />
-        ) : (
+        {photo === null ? (
           <div
             aria-hidden="true"
             className="flex size-14 shrink-0 items-center justify-center rounded-full border border-border font-display text-sm text-muted"
           >
             {initials(master.fullName)}
           </div>
+        ) : (
+          <img
+            src={photo.src}
+            srcSet={photo.srcSet}
+            sizes={MASTER_PHOTO_SIZES}
+            alt={`Фото: ${master.fullName}`}
+            width={56}
+            height={56}
+            loading="lazy"
+            decoding="async"
+            className="size-14 shrink-0 rounded-full border border-border object-cover"
+          />
         )}
         <h3 className="text-lg font-medium tracking-normal">{master.fullName}</h3>
       </div>
