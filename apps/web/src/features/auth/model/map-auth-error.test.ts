@@ -12,14 +12,14 @@ describe('mapAuthError', () => {
     ).toContain('Проверьте данные или войдите');
   });
 
-  it('maps credential failures to neutral wording', () => {
-    expect(
-      mapAuthError({
-        kind: 'http',
-        status: 401,
-        body: { error: { code: 'unauthorized', message: 'Неизвестный адрес' } },
-      }),
-    ).toContain('Неверная почта или пароль');
+  it('maps credential failures to neutral wording and mentions the unverified address', () => {
+    const message = mapAuthError({
+      kind: 'http',
+      status: 401,
+      body: { error: { code: 'unauthorized', message: 'Неизвестный адрес' } },
+    });
+    expect(message).toContain('Проверьте почту и пароль');
+    expect(message).toContain('подтвердите адрес');
   });
 
   it('maps validation failures to neutral wording', () => {
